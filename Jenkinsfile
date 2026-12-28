@@ -20,10 +20,10 @@ pipeline {
 
         stage('Install & Build') {
             steps {
-                sh 'node --version'
-                sh 'npm ci'
-                sh 'npm run build -w apps/server'
-                sh 'npm run build -w apps/web'
+                bat 'node --version'
+                bat 'call npm ci'
+                bat 'call npm run build -w apps/server'
+                bat 'call npm run build -w apps/web'
             }
         }
 
@@ -34,15 +34,15 @@ pipeline {
                     usernameVariable: 'QUAY_USER',
                     passwordVariable: 'QUAY_PASS'
                 )]) {
-                    sh "docker login ${QUAY_REGISTRY} -u ${QUAY_USER} -p ${QUAY_PASS}"
+                    bat "docker login ${QUAY_REGISTRY} -u ${QUAY_USER} -p ${QUAY_PASS}"
 
-                    sh "docker build -f apps/server/Dockerfile -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:${IMAGE_TAG} -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:latest ."
-                    sh "docker build -f apps/web/Dockerfile -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:${IMAGE_TAG} -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:latest ."
+                    bat "docker build -f apps/server/Dockerfile -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:${IMAGE_TAG} -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:latest ."
+                    bat "docker build -f apps/web/Dockerfile -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:${IMAGE_TAG} -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:latest ."
 
-                    sh "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:${IMAGE_TAG}"
-                    sh "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:latest"
-                    sh "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:${IMAGE_TAG}"
-                    sh "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:latest"
+                    bat "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:${IMAGE_TAG}"
+                    bat "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:latest"
+                    bat "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:${IMAGE_TAG}"
+                    bat "docker push ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:latest"
                 }
             }
         }
@@ -50,19 +50,18 @@ pipeline {
         stage('Deploy to OpenShift') {
             steps {
                 script {
-                    // Download oc binary inside Jenkins workspace
-                    sh "curl -L https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-linux.tar.gz -o oc.tar.gz"
-                    sh "tar -xzf oc.tar.gz oc"
-                    sh "chmod +x oc"
+                    // Download oc binary for Windows inside Jenkins workspace
+                    bat "powershell -Command \"Invoke-WebRequest -Uri https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-windows.zip -OutFile oc.zip\""
+                    bat "powershell -Command \"Expand-Archive -Path oc.zip -DestinationPath . -Force\""
 
                     withCredentials([string(
                         credentialsId: 'sandbox-openshift-token2',
                         variable: 'OC_TOKEN'
                     )]) {
-                        sh "./oc login --token=${OC_TOKEN} --server=${OPENSHIFT_API} --insecure-skip-tls-verify"
+                        bat "oc.exe login --token=${OC_TOKEN} --server=${OPENSHIFT_API} --insecure-skip-tls-verify=true"
                     }
 
-                    sh "./oc project ${OPENSHIFT_NS}"
+                    bat "oc.exe project ${OPENSHIFT_NS}"
 
                     // Apply both manifests with image tag substitution
                     def serverYaml = readFile('deploy/server.yaml')
@@ -74,14 +73,14 @@ pipeline {
                     writeFile file: 'temp-web.yaml', text: webYaml
 
                     // Delete existing deployments/services to avoid label conflicts on re-runs
-                    sh "./oc delete deployment.apps/apiflow-server service/server --ignore-not-found=true"
-                    sh "./oc delete deployment.apps/apiflow-web service/web route.route.openshift.io/apiflow-web --ignore-not-found=true"
+                    bat "oc.exe delete deployment.apps/apiflow-server service/server --ignore-not-found=true"
+                    bat "oc.exe delete deployment.apps/apiflow-web service/web route.route.openshift.io/apiflow-web --ignore-not-found=true"
 
-                    sh "./oc create -f temp-server.yaml"
-                    sh "./oc create -f temp-web.yaml"
+                    bat "oc.exe create -f temp-server.yaml"
+                    bat "oc.exe create -f temp-web.yaml"
 
-                    sh "./oc get all"
-                    sh "./oc get route"
+                    bat "oc.exe get all"
+                    bat "oc.exe get route"
                 }
             }
         }
