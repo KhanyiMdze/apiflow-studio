@@ -5,7 +5,6 @@ WORKDIR /app
 # Copy root workspace files
 COPY package.json package-lock.json ./
 COPY apps/server/package.json apps/server/
-COPY packages ./packages
 
 # Install all workspace deps
 RUN npm ci
