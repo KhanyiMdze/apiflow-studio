@@ -6,8 +6,8 @@ import { existsSync } from 'node:fs';
 import { migrate } from './db/migrate.js';
 import { projectRoutes } from './routes/projects.js';
 import { workflowRoutes } from './routes/workflows.js';
+import { runtimeRoutes } from './routes/runtime.js';
 
-// Load .env from repo root whether running from root or apps/server
 const envPath = existsSync(resolve(process.cwd(), '.env'))
     ? resolve(process.cwd(), '.env')
     : resolve(process.cwd(), '../../.env');
@@ -26,6 +26,7 @@ app.get('/health', async () => ({ status: 'ok' }));
 
 await app.register(projectRoutes, { prefix: '/api' });
 await app.register(workflowRoutes, { prefix: '/api' });
+await app.register(runtimeRoutes, { prefix: '/api' });
 
 const port = Number(process.env.PORT ?? 3001);
 
