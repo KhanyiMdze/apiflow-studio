@@ -157,6 +157,12 @@ export async function executeWorkflow(
                     };
                 }
 
+                const sslRequired =
+                    typeof conn.host === 'string' &&
+                    (conn.host.includes('neon.tech') ||
+                        conn.host.includes('rds.amazonaws.com') ||
+                        conn.host.includes('supabase.co'));
+
                 externalPool = new Pool({
                     host: conn.host,
                     port: conn.port,
@@ -164,6 +170,7 @@ export async function executeWorkflow(
                     user: conn.username,
                     password: decryptSecret(conn.encrypted_password),
                     connectionTimeoutMillis: 5000,
+                    ...(sslRequired ? { ssl: { rejectUnauthorized: false } } : {}),
                 });
 
                 let params: unknown[] = [];
