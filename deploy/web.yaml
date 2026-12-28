@@ -15,9 +15,9 @@ spec:
     spec:
       containers:
         - name: web
-          image: quay.io/khanyisa_mdze/apiflow-studio-web:latest
+          image: ${IMAGE}
           ports:
-            - containerPort: 80
+            - containerPort: 8080
 ---
 apiVersion: v1
 kind: Service
@@ -28,8 +28,8 @@ spec:
   selector:
     app: apiflow-web
   ports:
-    - port: 80
-      targetPort: 80
+    - port: 8080
+      targetPort: 8080
 ---
 apiVersion: route.openshift.io/v1
 kind: Route
@@ -41,6 +41,6 @@ spec:
     kind: Service
     name: web
   port:
-    targetPort: 80
+    targetPort: 8080
   tls:
     termination: edge
