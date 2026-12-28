@@ -1,0 +1,12 @@
+{
+  "name": "apiflow-studio",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:server": "npm run dev -w apps/server",
+    "dev:web": "npm run dev -w apps/web",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  }
+}
