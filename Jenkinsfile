@@ -1,8 +1,10 @@
 pipeline {
     agent any
 
-environment {
-        PATH = "C:\\Windows\\System32;${env.PATH}"
+    environment {
+        // Explicit Windows tool paths — Jenkins service runs with minimal PATH
+        PATH = "C:\\Windows\\System32;C:\\Windows;C:\\Program Files\\nodejs;C:\\Users\\mqadmin\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
+
         QUAY_REGISTRY  = 'quay.io'
         QUAY_ORG       = 'khanyisa_mdze'
         IMAGE_SERVER   = 'apiflow-studio-server'
@@ -22,6 +24,7 @@ environment {
         stage('Install & Build') {
             steps {
                 bat 'node --version'
+                bat 'npm --version'
                 bat 'call npm ci'
                 bat 'call npm run build -w apps/server'
                 bat 'call npm run build -w apps/web'
