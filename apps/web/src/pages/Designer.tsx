@@ -8,7 +8,6 @@ import ReactFlow, {
     useNodesState,
     useEdgesState,
     type Connection,
-    type Edge,
     type Node,
     type ReactFlowInstance,
 } from 'reactflow';
@@ -20,6 +19,16 @@ import { getNodeDef } from '../nodes/nodeDefinitions';
 
 const nodeTypes = { flowNode: FlowNode };
 
+type TestResult = {
+    status: number;
+    durationMs?: number;
+    body: unknown;
+    trace?: string[];
+    errors?: Array<{ message: string; nodeId?: string }>;
+    error?: string;
+    message?: string;
+};
+
 export default function Designer() {
     const { workflowId } = useParams();
     const wrapperRef = useRef<HTMLDivElement>(null);
@@ -27,7 +36,11 @@ export default function Designer() {
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
     const [edges, setEdges, onEdgesChange] = useEdgesState([]);
     const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
     const [status, setStatus] = useState<string>('');
+    const [banner, setBanner] = useState<{ text: string; tone: 'ok' | 'warn' | 'err' } | null>(null);
+    const [testResult, setTestResult] = useState<TestResult | null>(null);
+    const [publishedBadge, setPublishedBadge] = useState<string>('');
     const [loading, setLoading] = useState(true);
 
     // Load workflow from Postgres
@@ -95,8 +108,13 @@ export default function Designer() {
         setSelectedNodeId(null);
     };
 
-    async function saveWorkflow() {
-        if (!workflowId) return;
+    function showBanner(text: string, tone: 'ok' | 'warn' | 'err' = 'ok') {
+        setBanner({ text, tone });
+        setTimeout(() => setBanner(null), 4000);
+    }
+
+    async function saveWorkflow(): Promise<boolean> {
+        if (!workflowId) return false;
         setStatus('Saving...');
         const res = await fetch(`/api/workflows/${workflowId}`, {
             method: 'PUT',
@@ -106,8 +124,73 @@ export default function Designer() {
         if (res.ok) {
             setStatus('Saved ✓');
             setTimeout(() => setStatus(''), 2500);
+            return true;
+        }
+        setStatus('Save failed');
+        return false;
+    }
+
+    async function validateWorkflow() {
+        if (!workflowId) return;
+        // Save first so server validates latest canvas state
+        const saved = await saveWorkflow();
+        if (!saved) return;
+
+        const res = await fetch(`/api/workflows/${workflowId}/validate`, { method: 'POST' });
+        const data = (await res.json()) as {
+            valid?: boolean;
+            errors?: Array<{ message: string; nodeId?: string }>;
+        };
+        if (data.valid) {
+            showBanner('Workflow is valid ✓', 'ok');
         } else {
-            setStatus('Save failed');
+            const first = data.errors?.[0]?.message ?? 'Validation failed';
+            showBanner(`Invalid: ${first}`, 'err');
+        }
+    }
+
+    async function testRun() {
+        if (!workflowId) return;
+        const saved = await saveWorkflow();
+        if (!saved) return;
+
+        showBanner('Running workflow...', 'warn');
+        const res = await fetch(`/api/workflows/${workflowId}/test`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ params: {}, body: {} }),
+        });
+        const data = (await res.json()) as TestResult;
+
+        if (res.status === 400 && data.errors?.length) {
+            showBanner(`Invalid: ${data.errors[0].message}`, 'err');
+            return;
+        }
+
+        setTestResult(data);
+        showBanner(`Finished with HTTP ${data.status}`, data.status < 400 ? 'ok' : 'err');
+    }
+
+    async function publishWorkflow() {
+        if (!workflowId) return;
+        const saved = await saveWorkflow();
+        if (!saved) return;
+
+        const res = await fetch(`/api/workflows/${workflowId}/publish`, { method: 'POST' });
+        const data = (await res.json()) as {
+            published?: boolean;
+            method?: string;
+            path?: string;
+            errors?: Array<{ message: string }>;
+            error?: string;
+        };
+
+        if (data.published && data.method && data.path) {
+            const livePath = `/api/runtime/${data.method.toLowerCase()}${data.path.startsWith('/') ? '' : '/'}${data.path}`;
+            setPublishedBadge(livePath);
+            showBanner(`Published ✓ ${data.method} ${data.path}`, 'ok');
+        } else {
+            showBanner(data.errors?.[0]?.message ?? data.error ?? 'Publish failed', 'err');
         }
     }
 
@@ -137,9 +220,26 @@ export default function Designer() {
 
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', pointerEvents: 'auto' }}>
                         {status && <span style={{ fontSize: 12, color: '#2dd4bf' }}>{status}</span>}
+                        <button onClick={validateWorkflow}>Validate</button>
+                        <button onClick={testRun}>Test Run</button>
+                        <button onClick={publishWorkflow}>Publish</button>
                         <button className="primary" onClick={saveWorkflow}>Save Flow</button>
                     </div>
                 </div>
+
+                {/* Banner notification */}
+                {banner && (
+                    <div style={{
+                        position: 'absolute', top: 62, left: '50%', transform: 'translateX(-50%)', zIndex: 20,
+                        background: banner.tone === 'ok' ? '#064e3b' : banner.tone === 'warn' ? '#713f12' : '#7f1d1d',
+                        border: `1px solid ${banner.tone === 'ok' ? '#10b981' : banner.tone === 'warn' ? '#eab308' : '#ef4444'}`,
+                        color: banner.tone === 'ok' ? '#a7f3d0' : banner.tone === 'warn' ? '#fde68a' : '#fecaca',
+                        padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 500,
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+                    }}>
+                        {banner.text}
+                    </div>
+                )}
 
                 <ReactFlow
                     nodes={nodes}
@@ -162,6 +262,57 @@ export default function Designer() {
                         style={{ background: '#0d1420', border: '1px solid #1e2a3d' }}
                     />
                 </ReactFlow>
+
+                {/* Published badge */}
+                {publishedBadge && !testResult && (
+                    <div style={{
+                        position: 'absolute', bottom: 16, left: 16, zIndex: 12,
+                        background: '#064e3b', border: '1px solid #10b981', padding: '8px 14px',
+                        borderRadius: 8, fontSize: 12, color: '#a7f3d0',
+                        display: 'flex', gap: 8, alignItems: 'center'
+                    }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 8px #10b981' }} />
+                        Live Endpoint: <code style={{ fontFamily: 'monospace' }}>{publishedBadge}</code>
+                    </div>
+                )}
+
+                {/* Test Result Panel */}
+                {testResult && (
+                    <div style={{
+                        position: 'absolute', bottom: 16, left: 16, right: 16, zIndex: 15,
+                        background: '#0d1420', border: '1px solid #1e2a3d', borderRadius: 10,
+                        padding: 14, color: '#e2e8f0', maxHeight: 260, overflow: 'auto',
+                        fontFamily: 'monospace', fontSize: 12,
+                        boxShadow: '0 12px 32px rgba(0,0,0,0.55)'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                                <span style={{ color: '#22d3ee', fontWeight: 600 }}>Test Result</span>
+                                <span style={{
+                                    padding: '2px 8px', borderRadius: 4,
+                                    background: testResult.status < 400 ? '#064e3b' : '#7f1d1d',
+                                    color: testResult.status < 400 ? '#a7f3d0' : '#fecaca',
+                                }}>
+                  HTTP {testResult.status}
+                </span>
+                                {testResult.durationMs !== undefined && (
+                                    <span style={{ color: '#94a3b8' }}>{testResult.durationMs}ms</span>
+                                )}
+                            </div>
+                            <button onClick={() => setTestResult(null)} style={{ padding: '2px 10px', fontSize: 11 }}>✕</button>
+                        </div>
+
+                        {testResult.trace && testResult.trace.length > 0 && (
+                            <div style={{ marginBottom: 8, color: '#64748b', fontSize: 11 }}>
+                                Trace: {testResult.trace.join(' → ')}
+                            </div>
+                        )}
+
+                        <pre style={{ margin: 0, whiteSpace: 'pre-wrap', color: '#cbd5e1' }}>
+              {JSON.stringify(testResult.body, null, 2)}
+            </pre>
+                    </div>
+                )}
             </div>
 
             <PropertiesPanel
