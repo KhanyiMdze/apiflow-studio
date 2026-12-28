@@ -1,0 +1,42 @@
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: #090e17;
+    color: #e2e8f0;
+}
+button {
+    cursor: pointer;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid #26354a;
+    background: #131c2b;
+    color: #e2e8f0;
+    font-weight: 500;
+    transition: all 0.15s;
+}
+button:hover {
+    border-color: #334e6f;
+    background: #1a2638;
+}
+button.primary {
+    background: #06b6d4;
+    color: #06121e;
+    border-color: #22d3ee;
+    font-weight: 600;
+}
+button.primary:hover {
+    background: #22d3ee;
+}
+input, textarea, select {
+    padding: 8px 10px;
+    border: 1px solid #26354a;
+    border-radius: 6px;
+    background: #0d1522;
+    color: #e2e8f0;
+    width: 100%;
+    outline: none;
+}
+input:focus, textarea:focus, select:focus {
+    border-color: #22d3ee;
+}
