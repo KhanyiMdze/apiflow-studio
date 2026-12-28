@@ -1,7 +1,7 @@
 export type NodeField = {
     key: string;
     label: string;
-    type: 'text' | 'number' | 'textarea' | 'select';
+    type: 'text' | 'number' | 'textarea' | 'select' | 'connectionSelect';
     placeholder?: string;
     options?: string[];
     defaultValue: string;
@@ -28,21 +28,51 @@ export const NODE_DEFINITIONS: NodeTypeDef[] = [
         inputs: [],
         outputs: ['out'],
         fields: [
-            { key: 'method', label: 'HTTP Method', type: 'select', options: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'], defaultValue: 'GET' },
-            { key: 'path', label: 'Route Path', type: 'text', placeholder: '/api/employees', defaultValue: '/api/employees' },
+            {
+                key: 'method',
+                label: 'HTTP Method',
+                type: 'select',
+                options: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+                defaultValue: 'GET',
+            },
+            {
+                key: 'path',
+                label: 'Route Path',
+                type: 'text',
+                placeholder: '/api/employees',
+                defaultValue: '/api/employees',
+            },
         ],
     },
     {
         type: 'POSTGRESQL',
         label: 'PostgreSQL',
         category: 'Database',
-        description: 'Run parameterised SQL query',
+        description: 'Run parameterised SQL on a connection',
         accent: '#38bdf8',
         inputs: ['in'],
         outputs: ['out'],
         fields: [
-            { key: 'query', label: 'SQL Query (parameterised)', type: 'textarea', placeholder: 'SELECT id, name FROM employees WHERE id = $1', defaultValue: 'SELECT 1 AS ok' },
-            { key: 'params', label: 'Params (JSON array, e.g. ["{{input.id}}"])', type: 'text', placeholder: '[]', defaultValue: '[]' },
+            {
+                key: 'connectionId',
+                label: 'Connection',
+                type: 'connectionSelect',
+                defaultValue: '',
+            },
+            {
+                key: 'query',
+                label: 'SQL Query (parameterised)',
+                type: 'textarea',
+                placeholder: 'SELECT id, name FROM products',
+                defaultValue: 'SELECT 1 AS ok',
+            },
+            {
+                key: 'params',
+                label: 'Params (JSON array, e.g. ["{{request.body.id}}"])',
+                type: 'text',
+                placeholder: '[]',
+                defaultValue: '[]',
+            },
         ],
     },
     {
@@ -54,7 +84,12 @@ export const NODE_DEFINITIONS: NodeTypeDef[] = [
         inputs: ['in'],
         outputs: ['out'],
         fields: [
-            { key: 'mapping', label: 'Mapping JSON (use {{rows}})', type: 'textarea', defaultValue: '{"data": "{{rows}}"}' },
+            {
+                key: 'mapping',
+                label: 'Mapping JSON (use {{rows}}, {{transformed}})',
+                type: 'textarea',
+                defaultValue: '{"data": "{{rows}}"}',
+            },
         ],
     },
     {
@@ -67,7 +102,12 @@ export const NODE_DEFINITIONS: NodeTypeDef[] = [
         outputs: [],
         fields: [
             { key: 'status', label: 'Status Code', type: 'number', defaultValue: '200' },
-            { key: 'body', label: 'Response Body (JSON / {{expr}})', type: 'textarea', defaultValue: '{"message": "ok"}' },
+            {
+                key: 'body',
+                label: 'Response Body (JSON / {{expr}})',
+                type: 'textarea',
+                defaultValue: '{"message": "ok"}',
+            },
         ],
     },
 ];

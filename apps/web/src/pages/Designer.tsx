@@ -47,6 +47,10 @@ export default function Designer() {
     const [publishedBadge, setPublishedBadge] = useState<string>('');
     const [loading, setLoading] = useState(true);
 
+    // Test Console inputs
+    const [testBody, setTestBody] = useState<string>('{}');
+    const [testQuery, setTestQuery] = useState<string>('{}');
+
     // Load workflow from Postgres (authenticated)
     useEffect(() => {
         if (!workflowId) return;
@@ -173,10 +177,26 @@ export default function Designer() {
         if (!saved) return;
 
         showBanner('Running workflow...', 'warn');
+
+        let parsedBody: unknown = {};
+        let parsedQuery: Record<string, unknown> = {};
+        try {
+            parsedBody = JSON.parse(testBody || '{}');
+        } catch {
+            showBanner('Request Body is not valid JSON', 'err');
+            return;
+        }
+        try {
+            parsedQuery = JSON.parse(testQuery || '{}');
+        } catch {
+            showBanner('Query Params is not valid JSON', 'err');
+            return;
+        }
+
         const res = await authFetch(`/api/workflows/${workflowId}/test`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ params: {}, body: {} }),
+            body: JSON.stringify({ params: parsedQuery, body: parsedBody }),
         });
         if (res.status === 401) {
             navigate('/login');
@@ -340,7 +360,7 @@ export default function Designer() {
                     <div
                         style={{
                             position: 'absolute',
-                            bottom: 16,
+                            bottom: 170,
                             left: 16,
                             zIndex: 12,
                             background: '#064e3b',
@@ -367,12 +387,12 @@ export default function Designer() {
                     </div>
                 )}
 
-                {/* Test Result Panel */}
+                {/* Test Result Panel — sits above the input console */}
                 {testResult && (
                     <div
                         style={{
                             position: 'absolute',
-                            bottom: 16,
+                            bottom: 170,
                             left: 16,
                             right: 16,
                             zIndex: 15,
@@ -431,6 +451,52 @@ export default function Designer() {
             </pre>
                     </div>
                 )}
+
+                {/* Test Console Inputs — always visible at the bottom */}
+                <div
+                    style={{
+                        position: 'absolute',
+                        bottom: 16,
+                        left: 16,
+                        right: 16,
+                        zIndex: 11,
+                        background: '#0d1420',
+                        border: '1px solid #1e2a3d',
+                        borderRadius: 10,
+                        padding: 12,
+                        color: '#e2e8f0',
+                        display: 'flex',
+                        gap: 12,
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+                    }}
+                >
+                    <div style={{ flex: 1 }}>
+                        <label style={{ display: 'block', color: '#94a3b8', marginBottom: 4, fontSize: 11 }}>
+                            Request Body (JSON — for POST/PUT/DELETE)
+                        </label>
+                        <textarea
+                            rows={3}
+                            value={testBody}
+                            onChange={(e) => setTestBody(e.target.value)}
+                            placeholder='{"name":"Webcam HD","category":"Accessories","price":59.99,"stock":20}'
+                            style={{ width: '100%', fontFamily: 'monospace', fontSize: 12 }}
+                        />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                        <label style={{ display: 'block', color: '#94a3b8', marginBottom: 4, fontSize: 11 }}>
+                            Query Params (JSON)
+                        </label>
+                        <textarea
+                            rows={3}
+                            value={testQuery}
+                            onChange={(e) => setTestQuery(e.target.value)}
+                            placeholder='{}'
+                            style={{ width: '100%', fontFamily: 'monospace', fontSize: 12 }}
+                        />
+                    </div>
+                </div>
             </div>
 
             <PropertiesPanel

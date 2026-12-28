@@ -1,4 +1,6 @@
+import { Pool } from 'pg';
 import { pool } from '../db/pool.js';
+import { decryptSecret } from '../secrets/crypto.js';
 import type { WorkflowDefinition, WorkflowNode } from './validate.js';
 
 export type ExecutionResult = {
@@ -29,7 +31,23 @@ function replaceTemplate(str: string, ctx: Record<string, unknown>): string {
 }
 
 function deepTemplate(value: unknown, ctx: Record<string, unknown>): unknown {
-    if (typeof value === 'string') return replaceTemplate(value, ctx);
+    if (typeof value === 'string') {
+        const exactMatch = value.match(/^\{\{\s*([\w.]+)\s*}}$/);
+        if (exactMatch) {
+            // Exact template match: return raw typed value (array, object, number, etc.)
+            const parts = exactMatch[1].split('.');
+            let cur: unknown = ctx;
+            for (const p of parts) {
+                if (cur && typeof cur === 'object' && p in (cur as Record<string, unknown>)) {
+                    cur = (cur as Record<string, unknown>)[p];
+                } else {
+                    return '';
+                }
+            }
+            return cur;
+        }
+        return replaceTemplate(value, ctx);
+    }
     if (Array.isArray(value)) return value.map((v) => deepTemplate(v, ctx));
     if (value && typeof value === 'object') {
         const out: Record<string, unknown> = {};
@@ -109,14 +127,53 @@ export async function executeWorkflow(
                     trace,
                 };
             }
+
+            const connectionId = config.connectionId ?? '';
+            if (!connectionId) {
+                trace.push('ERROR: no connection selected');
+                return {
+                    status: 500,
+                    headers: { 'content-type': 'application/json' },
+                    body: { error: 'execution_failed', message: 'PostgreSQL node missing connectionId', trace },
+                    trace,
+                };
+            }
+
+            let externalPool: Pool | null = null;
             try {
+                const { rows: connRows } = await pool.query(
+                    `SELECT host, port, database_name, username, encrypted_password
+                     FROM connections WHERE id = $1`,
+                    [connectionId]
+                );
+                const conn = connRows[0];
+                if (!conn) {
+                    trace.push('ERROR: connection not found');
+                    return {
+                        status: 500,
+                        headers: { 'content-type': 'application/json' },
+                        body: { error: 'execution_failed', message: 'Connection not found', trace },
+                        trace,
+                    };
+                }
+
+                externalPool = new Pool({
+                    host: conn.host,
+                    port: conn.port,
+                    database: conn.database_name,
+                    user: conn.username,
+                    password: decryptSecret(conn.encrypted_password),
+                    connectionTimeoutMillis: 5000,
+                });
+
                 let params: unknown[] = [];
                 if (config.params?.trim()) {
                     const substituted = replaceTemplate(config.params, ctx);
                     const parsed: unknown = JSON.parse(substituted);
                     if (Array.isArray(parsed)) params = parsed;
                 }
-                const result = await pool.query(sql, params);
+
+                const result = await externalPool.query(sql, params);
                 ctx.rows = result.rows;
                 ctx.rowCount = result.rowCount;
             } catch (err) {
@@ -128,19 +185,27 @@ export async function executeWorkflow(
                     body: { error: 'execution_failed', message: msg, trace },
                     trace,
                 };
+            } finally {
+                if (externalPool) await externalPool.end().catch(() => undefined);
             }
         } else if (nodeType === 'TRANSFORM') {
             try {
-                const mappingRaw = config.mapping ?? '{}';
-                const mappingJson: unknown = JSON.parse(replaceTemplate(mappingRaw, ctx));
+                const mappingRaw = (config.mapping ?? '{}').replace(/\r?\n/g, ' ');
+                const mappingJson = JSON.parse(mappingRaw);
                 ctx.transformed = deepTemplate(mappingJson, ctx);
             } catch (err) {
                 const msg = err instanceof Error ? err.message : String(err);
                 trace.push(`ERROR: ${msg}`);
                 return {
-                    status: 500,
+                    status: 400,
                     headers: { 'content-type': 'application/json' },
-                    body: { error: 'execution_failed', message: msg, trace },
+                    body: {
+                        error: 'transform_invalid_json',
+                        message: `Transform node has invalid JSON: ${msg}`,
+                        hint: 'Mapping should be valid JSON like {"count": "{{rowCount}}", "products": "{{rows}}"}',
+                        received: config.mapping,
+                        trace,
+                    },
                     trace,
                 };
             }
@@ -148,11 +213,12 @@ export async function executeWorkflow(
             const status = Number(config.status ?? 200);
             let body: unknown = config.body ?? '{}';
             if (typeof body === 'string') {
-                const replaced = replaceTemplate(body, ctx);
+                const cleaned = body.replace(/\r?\n/g, ' ');
                 try {
-                    body = JSON.parse(replaced);
+                    const parsed = JSON.parse(cleaned);
+                    body = deepTemplate(parsed, ctx);
                 } catch {
-                    body = replaced;
+                    body = replaceTemplate(cleaned, ctx);
                 }
             } else {
                 body = deepTemplate(body, ctx);
@@ -165,7 +231,6 @@ export async function executeWorkflow(
             };
         }
 
-        // Advance to next node (no intermediate variable)
         current = outgoing.get(current)?.[0];
     }
 
