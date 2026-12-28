@@ -3,7 +3,7 @@ pipeline {
 
     environment {
         // Explicit Windows tool paths — Jenkins service runs with minimal PATH
-        PATH = "C:\\Windows\\System32;C:\\Windows;C:\\Program Files\\nodejs;C:\\Users\\mqadmin\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
+        PATH = "C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0;C:\\Program Files\\nodejs;C:\\Users\\mqadmin\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin;${env.PATH}"
 
         QUAY_REGISTRY  = 'quay.io'
         QUAY_ORG       = 'khanyisa_mdze'
@@ -54,9 +54,10 @@ pipeline {
         stage('Deploy to OpenShift') {
             steps {
                 script {
-                    // Download oc binary for Windows inside Jenkins workspace
-                    bat "powershell -Command \"Invoke-WebRequest -Uri https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-windows.zip -OutFile oc.zip\""
-                    bat "powershell -Command \"Expand-Archive -Path oc.zip -DestinationPath . -Force\""
+                    // Download oc binary using FULL PowerShell path (Jenkins service PATH is minimal)
+                    bat "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -Command \"Invoke-WebRequest -Uri https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-client-windows.zip -OutFile oc.zip\""
+
+                    bat "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -Command \"Expand-Archive -Path oc.zip -DestinationPath . -Force\""
 
                     withCredentials([string(
                         credentialsId: 'sandbox-openshift-token2',
