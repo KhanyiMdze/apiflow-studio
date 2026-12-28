@@ -1,0 +1,34 @@
+import Fastify from 'fastify';
+import cors from '@fastify/cors';
+import { config } from 'dotenv';
+import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { migrate } from './db/migrate.js';
+import { projectRoutes } from './routes/projects.js';
+import { workflowRoutes } from './routes/workflows.js';
+
+// Load .env from repo root whether running from root or apps/server
+const envPath = existsSync(resolve(process.cwd(), '.env'))
+    ? resolve(process.cwd(), '.env')
+    : resolve(process.cwd(), '../../.env');
+
+config({ path: envPath });
+
+if (!process.env.DATABASE_URL) {
+    throw new Error(`DATABASE_URL not set. Checked: ${envPath}`);
+}
+
+const app = Fastify({ logger: true });
+
+await app.register(cors, { origin: true });
+
+app.get('/health', async () => ({ status: 'ok' }));
+
+await app.register(projectRoutes, { prefix: '/api' });
+await app.register(workflowRoutes, { prefix: '/api' });
+
+const port = Number(process.env.PORT ?? 3001);
+
+await migrate();
+await app.listen({ port, host: '0.0.0.0' });
+console.log(`[server] listening on http://localhost:${port}`);
