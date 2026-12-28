@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import ReactFlow, {
     Background,
     Controls,
@@ -16,6 +16,7 @@ import NodePalette from '../components/NodePalette';
 import PropertiesPanel from '../components/PropertiesPanel';
 import FlowNode from '../nodes/FlowNode';
 import { getNodeDef } from '../nodes/nodeDefinitions';
+import { useAuth } from '../auth/AuthContext';
 
 const nodeTypes = { flowNode: FlowNode };
 
@@ -31,6 +32,9 @@ type TestResult = {
 
 export default function Designer() {
     const { workflowId } = useParams();
+    const navigate = useNavigate();
+    const { authFetch } = useAuth();
+
     const wrapperRef = useRef<HTMLDivElement>(null);
     const [rfInstance, setRfInstance] = useState<ReactFlowInstance | null>(null);
     const [nodes, setNodes, onNodesChange] = useNodesState([]);
@@ -43,18 +47,25 @@ export default function Designer() {
     const [publishedBadge, setPublishedBadge] = useState<string>('');
     const [loading, setLoading] = useState(true);
 
-    // Load workflow from Postgres
+    // Load workflow from Postgres (authenticated)
     useEffect(() => {
         if (!workflowId) return;
-        fetch(`/api/workflows/${workflowId}`)
-            .then((r) => r.json())
+        authFetch(`/api/workflows/${workflowId}`)
+            .then(async (r) => {
+                if (r.status === 401) {
+                    navigate('/login');
+                    return null;
+                }
+                return r.json();
+            })
             .then((wf) => {
+                if (!wf) return;
                 const def = wf.definition ?? { nodes: [], edges: [] };
                 setNodes(def.nodes ?? []);
                 setEdges(def.edges ?? []);
             })
             .finally(() => setLoading(false));
-    }, [workflowId, setNodes, setEdges]);
+    }, [workflowId, setNodes, setEdges, authFetch, navigate]);
 
     const onConnect = useCallback(
         (params: Connection) =>
@@ -116,11 +127,15 @@ export default function Designer() {
     async function saveWorkflow(): Promise<boolean> {
         if (!workflowId) return false;
         setStatus('Saving...');
-        const res = await fetch(`/api/workflows/${workflowId}`, {
+        const res = await authFetch(`/api/workflows/${workflowId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ definition: { nodes, edges } }),
         });
+        if (res.status === 401) {
+            navigate('/login');
+            return false;
+        }
         if (res.ok) {
             setStatus('Saved ✓');
             setTimeout(() => setStatus(''), 2500);
@@ -132,11 +147,14 @@ export default function Designer() {
 
     async function validateWorkflow() {
         if (!workflowId) return;
-        // Save first so server validates latest canvas state
         const saved = await saveWorkflow();
         if (!saved) return;
 
-        const res = await fetch(`/api/workflows/${workflowId}/validate`, { method: 'POST' });
+        const res = await authFetch(`/api/workflows/${workflowId}/validate`, { method: 'POST' });
+        if (res.status === 401) {
+            navigate('/login');
+            return;
+        }
         const data = (await res.json()) as {
             valid?: boolean;
             errors?: Array<{ message: string; nodeId?: string }>;
@@ -155,11 +173,15 @@ export default function Designer() {
         if (!saved) return;
 
         showBanner('Running workflow...', 'warn');
-        const res = await fetch(`/api/workflows/${workflowId}/test`, {
+        const res = await authFetch(`/api/workflows/${workflowId}/test`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ params: {}, body: {} }),
         });
+        if (res.status === 401) {
+            navigate('/login');
+            return;
+        }
         const data = (await res.json()) as TestResult;
 
         if (res.status === 400 && data.errors?.length) {
@@ -176,7 +198,11 @@ export default function Designer() {
         const saved = await saveWorkflow();
         if (!saved) return;
 
-        const res = await fetch(`/api/workflows/${workflowId}/publish`, { method: 'POST' });
+        const res = await authFetch(`/api/workflows/${workflowId}/publish`, { method: 'POST' });
+        if (res.status === 401) {
+            navigate('/login');
+            return;
+        }
         const data = (await res.json()) as {
             published?: boolean;
             method?: string;
@@ -186,7 +212,9 @@ export default function Designer() {
         };
 
         if (data.published && data.method && data.path) {
-            const livePath = `/api/runtime/${data.method.toLowerCase()}${data.path.startsWith('/') ? '' : '/'}${data.path}`;
+            const livePath = `/api/runtime/${data.method.toLowerCase()}${
+                data.path.startsWith('/') ? '' : '/'
+            }${data.path}`;
             setPublishedBadge(livePath);
             showBanner(`Published ✓ ${data.method} ${data.path}`, 'ok');
         } else {
@@ -202,19 +230,40 @@ export default function Designer() {
 
             <div ref={wrapperRef} style={{ flex: 1, position: 'relative', background: '#0b111b' }}>
                 {/* Top bar */}
-                <div style={{
-                    position: 'absolute', top: 14, left: 16, right: 16, zIndex: 10,
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    pointerEvents: 'none',
-                }}>
-                    <div style={{
-                        background: '#111927', border: '1px solid #1e2c40',
-                        padding: '6px 12px', borderRadius: 8, fontSize: 12, color: '#94a3b8',
-                        pointerEvents: 'auto', display: 'flex', gap: 12, alignItems: 'center'
-                    }}>
-                        <Link to="/" style={{ color: '#94a3b8', textDecoration: 'none' }}>← Dashboard</Link>
+                <div
+                    style={{
+                        position: 'absolute',
+                        top: 14,
+                        left: 16,
+                        right: 16,
+                        zIndex: 10,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        pointerEvents: 'none',
+                    }}
+                >
+                    <div
+                        style={{
+                            background: '#111927',
+                            border: '1px solid #1e2c40',
+                            padding: '6px 12px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            color: '#94a3b8',
+                            pointerEvents: 'auto',
+                            display: 'flex',
+                            gap: 12,
+                            alignItems: 'center',
+                        }}
+                    >
+                        <Link to="/dashboard" style={{ color: '#94a3b8', textDecoration: 'none' }}>
+                            ← Dashboard
+                        </Link>
                         <span>|</span>
-                        <span>Workflow: <code style={{ color: '#22d3ee' }}>{workflowId?.slice(0, 8)}</code></span>
+                        <span>
+              Workflow: <code style={{ color: '#22d3ee' }}>{workflowId?.slice(0, 8)}</code>
+            </span>
                         {loading && <span style={{ color: '#64748b' }}>loading...</span>}
                     </div>
 
@@ -223,20 +272,43 @@ export default function Designer() {
                         <button onClick={validateWorkflow}>Validate</button>
                         <button onClick={testRun}>Test Run</button>
                         <button onClick={publishWorkflow}>Publish</button>
-                        <button className="primary" onClick={saveWorkflow}>Save Flow</button>
+                        <button className="primary" onClick={saveWorkflow}>
+                            Save Flow
+                        </button>
                     </div>
                 </div>
 
                 {/* Banner notification */}
                 {banner && (
-                    <div style={{
-                        position: 'absolute', top: 62, left: '50%', transform: 'translateX(-50%)', zIndex: 20,
-                        background: banner.tone === 'ok' ? '#064e3b' : banner.tone === 'warn' ? '#713f12' : '#7f1d1d',
-                        border: `1px solid ${banner.tone === 'ok' ? '#10b981' : banner.tone === 'warn' ? '#eab308' : '#ef4444'}`,
-                        color: banner.tone === 'ok' ? '#a7f3d0' : banner.tone === 'warn' ? '#fde68a' : '#fecaca',
-                        padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 500,
-                        boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
-                    }}>
+                    <div
+                        style={{
+                            position: 'absolute',
+                            top: 62,
+                            left: '50%',
+                            transform: 'translateX(-50%)',
+                            zIndex: 20,
+                            background:
+                                banner.tone === 'ok'
+                                    ? '#064e3b'
+                                    : banner.tone === 'warn'
+                                        ? '#713f12'
+                                        : '#7f1d1d',
+                            border: `1px solid ${
+                                banner.tone === 'ok' ? '#10b981' : banner.tone === 'warn' ? '#eab308' : '#ef4444'
+                            }`,
+                            color:
+                                banner.tone === 'ok'
+                                    ? '#a7f3d0'
+                                    : banner.tone === 'warn'
+                                        ? '#fde68a'
+                                        : '#fecaca',
+                            padding: '8px 16px',
+                            borderRadius: 8,
+                            fontSize: 13,
+                            fontWeight: 500,
+                            boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+                        }}
+                    >
                         {banner.text}
                     </div>
                 )}
@@ -265,41 +337,87 @@ export default function Designer() {
 
                 {/* Published badge */}
                 {publishedBadge && !testResult && (
-                    <div style={{
-                        position: 'absolute', bottom: 16, left: 16, zIndex: 12,
-                        background: '#064e3b', border: '1px solid #10b981', padding: '8px 14px',
-                        borderRadius: 8, fontSize: 12, color: '#a7f3d0',
-                        display: 'flex', gap: 8, alignItems: 'center'
-                    }}>
-                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 8px #10b981' }} />
+                    <div
+                        style={{
+                            position: 'absolute',
+                            bottom: 16,
+                            left: 16,
+                            zIndex: 12,
+                            background: '#064e3b',
+                            border: '1px solid #10b981',
+                            padding: '8px 14px',
+                            borderRadius: 8,
+                            fontSize: 12,
+                            color: '#a7f3d0',
+                            display: 'flex',
+                            gap: 8,
+                            alignItems: 'center',
+                        }}
+                    >
+            <span
+                style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#10b981',
+                    boxShadow: '0 0 8px #10b981',
+                }}
+            />
                         Live Endpoint: <code style={{ fontFamily: 'monospace' }}>{publishedBadge}</code>
                     </div>
                 )}
 
                 {/* Test Result Panel */}
                 {testResult && (
-                    <div style={{
-                        position: 'absolute', bottom: 16, left: 16, right: 16, zIndex: 15,
-                        background: '#0d1420', border: '1px solid #1e2a3d', borderRadius: 10,
-                        padding: 14, color: '#e2e8f0', maxHeight: 260, overflow: 'auto',
-                        fontFamily: 'monospace', fontSize: 12,
-                        boxShadow: '0 12px 32px rgba(0,0,0,0.55)'
-                    }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <div
+                        style={{
+                            position: 'absolute',
+                            bottom: 16,
+                            left: 16,
+                            right: 16,
+                            zIndex: 15,
+                            background: '#0d1420',
+                            border: '1px solid #1e2a3d',
+                            borderRadius: 10,
+                            padding: 14,
+                            color: '#e2e8f0',
+                            maxHeight: 260,
+                            overflow: 'auto',
+                            fontFamily: 'monospace',
+                            fontSize: 12,
+                            boxShadow: '0 12px 32px rgba(0,0,0,0.55)',
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                marginBottom: 10,
+                            }}
+                        >
                             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                                 <span style={{ color: '#22d3ee', fontWeight: 600 }}>Test Result</span>
-                                <span style={{
-                                    padding: '2px 8px', borderRadius: 4,
-                                    background: testResult.status < 400 ? '#064e3b' : '#7f1d1d',
-                                    color: testResult.status < 400 ? '#a7f3d0' : '#fecaca',
-                                }}>
+                                <span
+                                    style={{
+                                        padding: '2px 8px',
+                                        borderRadius: 4,
+                                        background: testResult.status < 400 ? '#064e3b' : '#7f1d1d',
+                                        color: testResult.status < 400 ? '#a7f3d0' : '#fecaca',
+                                    }}
+                                >
                   HTTP {testResult.status}
                 </span>
                                 {testResult.durationMs !== undefined && (
                                     <span style={{ color: '#94a3b8' }}>{testResult.durationMs}ms</span>
                                 )}
                             </div>
-                            <button onClick={() => setTestResult(null)} style={{ padding: '2px 10px', fontSize: 11 }}>✕</button>
+                            <button
+                                onClick={() => setTestResult(null)}
+                                style={{ padding: '2px 10px', fontSize: 11 }}
+                            >
+                                ✕
+                            </button>
                         </div>
 
                         {testResult.trace && testResult.trace.length > 0 && (
