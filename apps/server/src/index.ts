@@ -10,6 +10,7 @@ import { workflowRoutes } from './routes/workflows.js';
 import { runtimeRoutes } from './routes/runtime.js';
 import { authRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin.js';
+import { connectionRoutes } from './routes/connections.js';
 
 const envPath = existsSync(resolve(process.cwd(), '.env'))
     ? resolve(process.cwd(), '.env')
@@ -32,6 +33,7 @@ await app.register(adminRoutes, { prefix: '/api' });
 await app.register(projectRoutes, { prefix: '/api' });
 await app.register(workflowRoutes, { prefix: '/api' });
 await app.register(runtimeRoutes, { prefix: '/api' });
+await app.register(connectionRoutes, { prefix: '/api' });
 
 const port = Number(process.env.PORT ?? 3001);
 

@@ -2,7 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
-type Project = { id: string; name: string; description: string | null };
+type Project = {
+    id: string;
+    name: string;
+    description: string | null;
+    created_at: string;
+    updated_at: string;
+    workflow_count: number;
+};
 
 export default function Dashboard() {
     const { user, authFetch } = useAuth();
@@ -23,7 +30,7 @@ export default function Dashboard() {
         const res = await authFetch('/api/projects', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name }),
+            body: JSON.stringify({ name: name.trim() }),
         });
         if (res.ok) {
             setName('');
@@ -31,7 +38,8 @@ export default function Dashboard() {
         }
     }
 
-    async function createWorkflow(projectId: string) {
+    async function createWorkflow(projectId: string, e: React.MouseEvent) {
+        e.stopPropagation();
         const res = await authFetch('/api/workflows', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -43,17 +51,38 @@ export default function Dashboard() {
         }
     }
 
-    useEffect(() => { load(); }, [load]);
+    async function deleteProject(projectId: string, e: React.MouseEvent) {
+        e.stopPropagation();
+        if (!confirm('Delete this project and all its workflows?')) return;
+        const res = await authFetch(`/api/projects/${projectId}`, { method: 'DELETE' });
+        if (res.ok) await load();
+    }
+
+    useEffect(() => {
+        load();
+    }, [load]);
 
     return (
-        <div style={{ padding: 32, maxWidth: 900, margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-                <h2 style={{ fontWeight: 600, margin: 0 }}>Projects</h2>
+        <div style={{ padding: 32, maxWidth: 1000, margin: '0 auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+                <div>
+                    <h2 style={{ fontWeight: 600, margin: 0 }}>Projects</h2>
+                    <p style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}>
+                        Open a project to view its workflows and live endpoints
+                    </p>
+                </div>
                 {user?.role === 'admin' && (
-                    <Link to="/admin" style={{
-                        color: '#22d3ee', textDecoration: 'none', fontSize: 13,
-                        border: '1px solid #1e2c40', padding: '6px 12px', borderRadius: 6,
-                    }}>
+                    <Link
+                        to="/admin"
+                        style={{
+                            color: '#22d3ee',
+                            textDecoration: 'none',
+                            fontSize: 13,
+                            border: '1px solid #1e2c40',
+                            padding: '6px 12px',
+                            borderRadius: 6,
+                        }}
+                    >
                         ⚙ Admin Console
                     </Link>
                 )}
@@ -64,26 +93,87 @@ export default function Dashboard() {
                     placeholder="New project name..."
                     value={name}
                     onChange={(e) => setName(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && createProject()}
                 />
                 <button className="primary" onClick={createProject} style={{ whiteSpace: 'nowrap' }}>
-                    + Create
+                    + Create Project
                 </button>
             </div>
 
-            <div style={{ display: 'grid', gap: 10 }}>
+            {projects.length === 0 && (
+                <div
+                    style={{
+                        background: '#111927',
+                        border: '1px dashed #1e2c40',
+                        borderRadius: 10,
+                        padding: 32,
+                        textAlign: 'center',
+                        color: '#64748b',
+                    }}
+                >
+                    No projects yet. Create your first project above to get started.
+                </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
                 {projects.map((p) => (
-                    <div key={p.id} style={{
-                        background: '#111927', border: '1px solid #1e2c40',
-                        padding: 16, borderRadius: 8,
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                    }}>
+                    <div
+                        key={p.id}
+                        onClick={() => navigate(`/projects/${p.id}`)}
+                        style={{
+                            background: '#111927',
+                            border: '1px solid #1e2c40',
+                            borderRadius: 10,
+                            padding: 18,
+                            cursor: 'pointer',
+                            transition: 'border-color 0.15s',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            minHeight: 140,
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.borderColor = '#22d3ee')}
+                        onMouseLeave={(e) => (e.currentTarget.style.borderColor = '#1e2c40')}
+                    >
                         <div>
-                            <strong>{p.name}</strong>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                                <strong style={{ fontSize: 15 }}>{p.name}</strong>
+                                <button
+                                    onClick={(e) => deleteProject(p.id, e)}
+                                    style={{
+                                        fontSize: 11,
+                                        padding: '2px 8px',
+                                        borderColor: '#7f1d1d',
+                                        color: '#fca5a5',
+                                    }}
+                                >
+                                    Delete
+                                </button>
+                            </div>
                             {p.description && (
-                                <div style={{ color: '#64748b', fontSize: 13, marginTop: 2 }}>{p.description}</div>
+                                <div style={{ color: '#64748b', fontSize: 12.5, marginTop: 4 }}>{p.description}</div>
                             )}
                         </div>
-                        <button onClick={() => createWorkflow(p.id)}>+ New flow</button>
+
+                        <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 12 }}>
+                                <span style={{ color: '#22d3ee', fontWeight: 600 }}>{p.workflow_count}</span>
+                                <span style={{ color: '#64748b' }}>
+                  workflow{p.workflow_count === 1 ? '' : 's'}
+                </span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                <span style={{ fontSize: 11, color: '#475569', fontFamily: 'monospace' }}>
+                  {p.id.slice(0, 8)}
+                </span>
+                                <button
+                                    onClick={(e) => createWorkflow(p.id, e)}
+                                    style={{ fontSize: 12, padding: '4px 10px' }}
+                                >
+                                    + New flow
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 ))}
             </div>
