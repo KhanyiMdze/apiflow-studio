@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apiflow-server
+  namespace: khanyisa-mdze-dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: apiflow-server
+  template:
+    metadata:
+      labels:
+        app: apiflow-server
+    spec:
+      containers:
+        - name: server
+          image: quay.io/khanyisa_mdze/apiflow-studio-server:latest
+          ports:
+            - containerPort: 3001
+          envFrom:
+            - secretRef:
+                name: apiflow-secrets
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            initialDelaySeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server
+  namespace: khanyisa-mdze-dev
+spec:
+  selector:
+    app: apiflow-server
+  ports:
+    - port: 3001
+      targetPort: 3001
