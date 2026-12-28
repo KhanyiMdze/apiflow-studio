@@ -38,7 +38,7 @@ pipeline {
                     usernameVariable: 'QUAY_USER',
                     passwordVariable: 'QUAY_PASS'
                 )]) {
-                    bat "docker login ${QUAY_REGISTRY} -u ${QUAY_USER} -p ${QUAY_PASS}"
+                    bat "echo ${QUAY_PASS}| docker login ${QUAY_REGISTRY} -u ${QUAY_USER} --password-stdin"
 
                     bat "docker build -f apps/server/Dockerfile -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:${IMAGE_TAG} -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_SERVER}:latest ."
                     bat "docker build -f apps/web/Dockerfile -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:${IMAGE_TAG} -t ${QUAY_REGISTRY}/${QUAY_ORG}/${IMAGE_WEB}:latest ."
