@@ -30,15 +30,6 @@ const migrations: string[] = [
             );
     `,
     `
-        ALTER TABLE connections
-            ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-            ADD COLUMN IF NOT EXISTS host TEXT,
-            ADD COLUMN IF NOT EXISTS port INT DEFAULT 5432,
-            ADD COLUMN IF NOT EXISTS database_name TEXT,
-            ADD COLUMN IF NOT EXISTS username TEXT,
-            ADD COLUMN IF NOT EXISTS encrypted_password TEXT;
-    `,
-    `
         CREATE TABLE IF NOT EXISTS deployments (
                                                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
             workflow_id UUID NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,
@@ -72,19 +63,35 @@ const migrations: string[] = [
             );
     `,
     `
-  ALTER TABLE projects ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
-  `,
-    // Added after the tables above exist: ensure `connections.user_id` FK is valid
-    // (in the earlier ALTER above, `users` may not exist yet on a fresh DB, so this
-    // migration is intentionally placed after the `users` table creation.)
+        ALTER TABLE projects ADD COLUMN IF NOT EXISTS user_id UUID;
+    `,
     `
-  ALTER TABLE connections
-    ADD COLUMN IF NOT EXISTS user_id UUID,
-    ADD COLUMN IF NOT EXISTS host TEXT,
-    ADD COLUMN IF NOT EXISTS port INT DEFAULT 5432,
-    ADD COLUMN IF NOT EXISTS database_name TEXT,
-    ADD COLUMN IF NOT EXISTS username TEXT,
-    ADD COLUMN IF NOT EXISTS encrypted_password TEXT;
+        ALTER TABLE connections
+            ADD COLUMN IF NOT EXISTS user_id UUID,
+            ADD COLUMN IF NOT EXISTS host TEXT,
+            ADD COLUMN IF NOT EXISTS port INT DEFAULT 5432,
+            ADD COLUMN IF NOT EXISTS database_name TEXT,
+            ADD COLUMN IF NOT EXISTS username TEXT,
+            ADD COLUMN IF NOT EXISTS encrypted_password TEXT;
+    `,
+    `
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'projects_user_id_fkey'
+    ) THEN
+      ALTER TABLE projects
+        ADD CONSTRAINT projects_user_id_fkey
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conname = 'connections_user_id_fkey'
+    ) THEN
+      ALTER TABLE connections
+        ADD CONSTRAINT connections_user_id_fkey
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
+    END IF;
+  END $$;
   `,
 ];
 

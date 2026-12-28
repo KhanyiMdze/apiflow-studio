@@ -9,12 +9,16 @@ const envPath = existsSync(resolve(process.cwd(), '.env'))
 
 config({ path: envPath });
 
-if (!process.env.DATABASE_URL) {
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
     throw new Error(`DATABASE_URL not set. Checked: ${envPath}`);
 }
 
+const needsSsl = /[?&]sslmode=require/i.test(databaseUrl) || databaseUrl.includes('neon.tech');
+
 export const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: databaseUrl,
+    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
 });
 
 pool.on('error', (err) => {
