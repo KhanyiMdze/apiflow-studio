@@ -1,7 +1,8 @@
 pipeline {
     agent any
 
-    environment {
+environment {
+        PATH = "C:\\Windows\\System32;${env.PATH}"
         QUAY_REGISTRY  = 'quay.io'
         QUAY_ORG       = 'khanyisa_mdze'
         IMAGE_SERVER   = 'apiflow-studio-server'
