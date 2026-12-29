@@ -11,8 +11,8 @@ export type ExecutionResult = {
 };
 
 const MAX_STEPS = 50;
+const HTTP_TIMEOUT_MS = 10000;
 
-// Template regex — only `{` needs escaping, `}` does not
 const TEMPLATE_RE = /\{\{\s*([\w.]+)\s*}}/g;
 
 function replaceTemplate(str: string, ctx: Record<string, unknown>): string {
@@ -34,7 +34,6 @@ function deepTemplate(value: unknown, ctx: Record<string, unknown>): unknown {
     if (typeof value === 'string') {
         const exactMatch = value.match(/^\{\{\s*([\w.]+)\s*}}$/);
         if (exactMatch) {
-            // Exact template match: return raw typed value (array, object, number, etc.)
             const parts = exactMatch[1].split('.');
             let cur: unknown = ctx;
             for (const p of parts) {
@@ -59,6 +58,84 @@ function deepTemplate(value: unknown, ctx: Record<string, unknown>): unknown {
     return value;
 }
 
+// ---------- Safe expression evaluator for IF / ELSE ----------
+
+type EvalResult = { ok: true; value: boolean } | { ok: false; error: string };
+
+type Operand = { kind: 'number' | 'string' | 'boolean'; value: unknown };
+
+function resolveOperand(raw: string, ctx: Record<string, unknown>): Operand {
+    const substituted = replaceTemplate(raw, ctx).trim();
+
+    if (/^-?\d+(\.\d+)?$/.test(substituted)) {
+        return { kind: 'number', value: Number(substituted) };
+    }
+    if (
+        (substituted.startsWith('"') && substituted.endsWith('"')) ||
+        (substituted.startsWith("'") && substituted.endsWith("'"))
+    ) {
+        return { kind: 'string', value: substituted.slice(1, -1) };
+    }
+    if (substituted === 'true') return { kind: 'boolean', value: true };
+    if (substituted === 'false') return { kind: 'boolean', value: false };
+
+    return { kind: 'string', value: substituted };
+}
+
+function evaluateCondition(condition: string, ctx: Record<string, unknown>): EvalResult {
+    const trimmed = condition.trim();
+    if (!trimmed) return { ok: false, error: 'Empty condition' };
+
+    const opMatch = trimmed.match(/(>=|<=|==|!=|>|<)/);
+    if (!opMatch) return { ok: false, error: 'No valid operator found in condition' };
+
+    const op: string = opMatch[1];
+    const idx: number = opMatch.index ?? -1;
+    if (idx <= 0) return { ok: false, error: 'Missing left-hand operand' };
+
+    const leftRaw = trimmed.slice(0, idx).trim();
+    const rightRaw = trimmed.slice(idx + op.length).trim();
+    if (!leftRaw || !rightRaw) return { ok: false, error: 'Both sides of condition must be non-empty' };
+
+    const left: Operand = resolveOperand(leftRaw, ctx);
+    const right: Operand = resolveOperand(rightRaw, ctx);
+
+    if (op === '==' || op === '!=') {
+        let equal: boolean;
+        if (left.kind === right.kind) {
+            equal = left.value === right.value;
+        } else {
+            equal = String(left.value) === String(right.value);
+        }
+        return { ok: true, value: op === '==' ? equal : !equal };
+    }
+
+    if (left.kind !== 'number' || right.kind !== 'number') {
+        return {
+            ok: false,
+            error: `Operator "${op}" requires numbers on both sides (got ${left.kind} and ${right.kind})`,
+        };
+    }
+    const l = left.value as number;
+    const r = right.value as number;
+    switch (op) {
+        case '>':
+            return { ok: true, value: l > r };
+        case '<':
+            return { ok: true, value: l < r };
+        case '>=':
+            return { ok: true, value: l >= r };
+        case '<=':
+            return { ok: true, value: l <= r };
+        default:
+            return { ok: false, error: `Unsupported operator ${op}` };
+    }
+}
+
+// ---------- Outgoing edge map type ----------
+
+type OutEdge = { target: string; sourceHandle?: string };
+
 export async function executeWorkflow(
     def: WorkflowDefinition,
     request: {
@@ -72,10 +149,11 @@ export async function executeWorkflow(
 ): Promise<ExecutionResult> {
     const trace: string[] = [];
 
-    const outgoing = new Map<string, string[]>();
+    const outgoing = new Map<string, OutEdge[]>();
     for (const e of def.edges ?? []) {
         if (!outgoing.has(e.source)) outgoing.set(e.source, []);
-        outgoing.get(e.source)!.push(e.target);
+        const handle: string | undefined = e.sourceHandle ?? undefined;
+        outgoing.get(e.source)!.push({ target: e.target, sourceHandle: handle });
     }
 
     const nodeById = new Map<string, WorkflowNode>();
@@ -116,6 +194,107 @@ export async function executeWorkflow(
 
         if (nodeType === 'HTTP_INPUT') {
             // request already in ctx
+        } else if (nodeType === 'HTTP_REQUEST') {
+            const method = (config.method ?? 'GET').toUpperCase();
+            const urlRaw = config.url ?? '';
+            if (!urlRaw.trim()) {
+                trace.push('ERROR: HTTP Request missing URL');
+                return {
+                    status: 500,
+                    headers: { 'content-type': 'application/json' },
+                    body: { error: 'execution_failed', message: 'HTTP Request missing URL', trace },
+                    trace,
+                };
+            }
+
+            const url = replaceTemplate(urlRaw, ctx);
+
+            const headersObj: Record<string, string> = {};
+            if (config.headers?.trim()) {
+                try {
+                    const cleaned = config.headers.replace(/\r?\n/g, ' ');
+                    const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+                    const substituted = deepTemplate(parsed, ctx) as Record<string, unknown>;
+                    for (const [k, v] of Object.entries(substituted)) {
+                        headersObj[k] = typeof v === 'string' ? v : JSON.stringify(v);
+                    }
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    trace.push(`ERROR: Invalid headers JSON — ${msg}`);
+                    return {
+                        status: 500,
+                        headers: { 'content-type': 'application/json' },
+                        body: { error: 'execution_failed', message: `Invalid headers JSON: ${msg}`, trace },
+                        trace,
+                    };
+                }
+            }
+
+            let bodyArg: string | undefined;
+            if (['POST', 'PUT', 'PATCH'].includes(method) && config.body?.trim()) {
+                try {
+                    const cleaned = config.body.replace(/\r?\n/g, ' ');
+                    const parsed = JSON.parse(cleaned) as unknown;
+                    const substituted = deepTemplate(parsed, ctx);
+                    bodyArg = JSON.stringify(substituted);
+                    if (!headersObj['Content-Type'] && !headersObj['content-type']) {
+                        headersObj['Content-Type'] = 'application/json';
+                    }
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    trace.push(`ERROR: Invalid body JSON — ${msg}`);
+                    return {
+                        status: 500,
+                        headers: { 'content-type': 'application/json' },
+                        body: { error: 'execution_failed', message: `Invalid body JSON: ${msg}`, trace },
+                        trace,
+                    };
+                }
+            }
+
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
+
+            try {
+                const fetchRes = await fetch(url, {
+                    method,
+                    headers: headersObj,
+                    body: bodyArg,
+                    signal: controller.signal,
+                });
+
+                const text = await fetchRes.text();
+                let parsedBody: unknown = text;
+                try {
+                    parsedBody = JSON.parse(text);
+                } catch {
+                    // keep as text
+                }
+
+                ctx.httpResponse = {
+                    status: fetchRes.status,
+                    ok: fetchRes.ok,
+                    headers: Object.fromEntries(fetchRes.headers.entries()),
+                    body: parsedBody,
+                };
+
+                trace.push(`HTTP_REQUEST → ${method} ${url} → ${fetchRes.status}`);
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                trace.push(`ERROR: HTTP request failed — ${msg}`);
+                return {
+                    status: 500,
+                    headers: { 'content-type': 'application/json' },
+                    body: {
+                        error: 'execution_failed',
+                        message: `HTTP Request to ${url} failed: ${msg}`,
+                        trace,
+                    },
+                    trace,
+                };
+            } finally {
+                clearTimeout(timeout);
+            }
         } else if (nodeType === 'POSTGRESQL') {
             const sql = config.query ?? '';
             if (!sql.trim()) {
@@ -216,6 +395,50 @@ export async function executeWorkflow(
                     trace,
                 };
             }
+        } else if (nodeType === 'IF_ELSE') {
+            const condition = config.condition ?? '';
+            const evaluated = evaluateCondition(condition, ctx);
+
+            if (!evaluated.ok) {
+                trace.push(`ERROR: IF_ELSE condition invalid — ${evaluated.error}`);
+                return {
+                    status: 500,
+                    headers: { 'content-type': 'application/json' },
+                    body: {
+                        error: 'execution_failed',
+                        message: `IF / ELSE condition invalid: ${evaluated.error}`,
+                        hint: 'Use format like {{rowCount}} > 0 or {{httpResponse.body.temp}} > 25',
+                        received: condition,
+                        trace,
+                    },
+                    trace,
+                };
+            }
+
+            const branch: string = evaluated.value ? 'true' : 'false';
+            trace.push(`IF_ELSE → branch=${branch}`);
+
+            const edgesOut: OutEdge[] = outgoing.get(current) ?? [];
+            const matchingEdge: OutEdge | undefined = edgesOut.find(
+                (edge: OutEdge) => edge.sourceHandle === branch
+            );
+
+            if (!matchingEdge) {
+                trace.push(`ERROR: no edge connected for branch "${branch}"`);
+                return {
+                    status: 500,
+                    headers: { 'content-type': 'application/json' },
+                    body: {
+                        error: 'execution_failed',
+                        message: `IF / ELSE has no outgoing edge for "${branch}" branch`,
+                        trace,
+                    },
+                    trace,
+                };
+            }
+
+            current = matchingEdge.target;
+            continue;
         } else if (nodeType === 'HTTP_RESPONSE') {
             const status = Number(config.status ?? 200);
             let body: unknown = config.body ?? '{}';
@@ -238,7 +461,7 @@ export async function executeWorkflow(
             };
         }
 
-        current = outgoing.get(current)?.[0];
+        current = outgoing.get(current)?.[0]?.target;
     }
 
     return {
