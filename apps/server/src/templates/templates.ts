@@ -60,7 +60,7 @@ export const TEMPLATES: TemplateDefinition[] = [
           data: {
             nodeType: 'HTTP_INPUT',
             label: 'HTTP Input',
-            config: { method: 'GET', path: '/api/weather' },
+            config: { method: 'GET', path: '/api/weather' } as Record<string, string>,
             summary: '/api/weather',
           },
         },
@@ -76,7 +76,7 @@ export const TEMPLATES: TemplateDefinition[] = [
               url: 'https://api.open-meteo.com/v1/forecast?latitude=-26.2041&longitude=28.0473&current=temperature_2m,weather_code',
               headers: '{}',
               body: '{}',
-            },
+            } as Record<string, string>,
             summary: 'open-meteo.com',
           },
         },
@@ -90,7 +90,7 @@ export const TEMPLATES: TemplateDefinition[] = [
             config: {
               status: '200',
               body: '{"city":"Johannesburg","temperature":"{{httpResponse.body.current.temperature_2m}}","units":"{{httpResponse.body.current_units.temperature_2m}}"}',
-            },
+            } as Record<string, string>,
             summary: '{"city":"Johannesburg",...}',
           },
         },
@@ -134,7 +134,7 @@ export const TEMPLATES: TemplateDefinition[] = [
           data: {
             nodeType: 'HTTP_INPUT',
             label: 'HTTP Input',
-            config: { method: 'GET', path: '/api/weather-advice' },
+            config: { method: 'GET', path: '/api/weather-advice' } as Record<string, string>,
             summary: '/api/weather-advice',
           },
         },
@@ -150,7 +150,7 @@ export const TEMPLATES: TemplateDefinition[] = [
               url: 'https://api.open-meteo.com/v1/forecast?latitude=-26.2041&longitude=28.0473&current=temperature_2m',
               headers: '{}',
               body: '{}',
-            },
+            } as Record<string, string>,
             summary: 'open-meteo.com',
           },
         },
@@ -163,7 +163,7 @@ export const TEMPLATES: TemplateDefinition[] = [
             label: 'IF / ELSE',
             config: {
               condition: '{{httpResponse.body.current.temperature_2m}} > 25',
-            },
+            } as Record<string, string>,
             summary: 'temp > 25',
           },
         },
@@ -177,7 +177,7 @@ export const TEMPLATES: TemplateDefinition[] = [
             config: {
               status: '200',
               body: '{"temperature":"{{httpResponse.body.current.temperature_2m}}","advice":"It is hot — wear light clothes and stay hydrated"}',
-            },
+            } as Record<string, string>,
             summary: 'hot advice',
           },
         },
@@ -191,7 +191,7 @@ export const TEMPLATES: TemplateDefinition[] = [
             config: {
               status: '200',
               body: '{"temperature":"{{httpResponse.body.current.temperature_2m}}","advice":"It is cool — bring a jacket"}',
-            },
+            } as Record<string, string>,
             summary: 'cool advice',
           },
         },
@@ -251,7 +251,7 @@ export const TEMPLATES: TemplateDefinition[] = [
           data: {
             nodeType: 'HTTP_INPUT',
             label: 'HTTP Input',
-            config: { method: 'GET', path: '/api/products' },
+            config: { method: 'GET', path: '/api/products' } as Record<string, string>,
             summary: '/api/products',
           },
         },
@@ -266,7 +266,7 @@ export const TEMPLATES: TemplateDefinition[] = [
               connectionId: connectionId ?? '',
               query: 'SELECT id, name, category, price, stock FROM products ORDER BY name',
               params: '[]',
-            },
+            } as Record<string, string>,
             summary: 'SELECT * FROM products',
           },
         },
@@ -279,7 +279,7 @@ export const TEMPLATES: TemplateDefinition[] = [
             label: 'Transform',
             config: {
               mapping: '{"count":"{{rowCount}}","products":"{{rows}}"}',
-            },
+            } as Record<string, string>,
             summary: '{"count":"{{rowCount}}",...}',
           },
         },
@@ -293,7 +293,7 @@ export const TEMPLATES: TemplateDefinition[] = [
             config: {
               status: '200',
               body: '{"catalog":"{{transformed}}"}',
-            },
+            } as Record<string, string>,
             summary: '{"catalog":...}',
           },
         },
