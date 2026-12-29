@@ -12,6 +12,7 @@ export type WorkflowEdge = {
     id: string;
     source: string;
     target: string;
+    sourceHandle?: string | null;
 };
 
 export type WorkflowDefinition = {
@@ -54,8 +55,21 @@ export function validateWorkflow(def: WorkflowDefinition): ValidationError[] {
             if (!c.method) errors.push({ nodeId: n.id, message: 'HTTP Input missing method.' });
             if (!c.path) errors.push({ nodeId: n.id, message: 'HTTP Input missing path.' });
         }
+        if (t === 'HTTP_REQUEST') {
+            if (!c.url?.trim()) {
+                errors.push({ nodeId: n.id, message: 'HTTP Request node missing URL.' });
+            }
+        }
         if (t === 'POSTGRESQL') {
             if (!c.query?.trim()) errors.push({ nodeId: n.id, message: 'PostgreSQL node missing SQL query.' });
+            if (!c.connectionId?.trim()) {
+                errors.push({ nodeId: n.id, message: 'PostgreSQL node missing connection.' });
+            }
+        }
+        if (t === 'IF_ELSE') {
+            if (!c.condition?.trim()) {
+                errors.push({ nodeId: n.id, message: 'IF / ELSE node missing condition.' });
+            }
         }
         if (t === 'HTTP_RESPONSE') {
             if (!c.status) errors.push({ nodeId: n.id, message: 'HTTP Response missing status.' });
@@ -65,7 +79,7 @@ export function validateWorkflow(def: WorkflowDefinition): ValidationError[] {
     // Reachability from HTTP_INPUT
     if (inputs.length === 1) {
         const seen = new Set<string>();
-        const stack = [inputs[0].id];
+        const stack: string[] = [inputs[0].id];
         while (stack.length) {
             const cur = stack.pop()!;
             if (seen.has(cur)) continue;

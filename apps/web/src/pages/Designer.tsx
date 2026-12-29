@@ -72,10 +72,22 @@ export default function Designer() {
     }, [workflowId, setNodes, setEdges, authFetch, navigate]);
 
     const onConnect = useCallback(
-        (params: Connection) =>
+        (params: Connection) => {
+            if (!params.source || !params.target) return;
             setEdges((eds) =>
-                addEdge({ ...params, animated: true, style: { stroke: '#22d3ee', strokeWidth: 2 } }, eds)
-            ),
+                addEdge(
+                    {
+                        source: params.source,
+                        target: params.target,
+                        sourceHandle: params.sourceHandle ?? null,
+                        targetHandle: params.targetHandle ?? null,
+                        animated: true,
+                        style: { stroke: '#22d3ee', strokeWidth: 2 },
+                    } as Connection,
+                    eds
+                )
+            );
+        },
         [setEdges]
     );
 
