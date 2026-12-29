@@ -11,6 +11,7 @@ import { runtimeRoutes } from './routes/runtime.js';
 import { authRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin.js';
 import { connectionRoutes } from './routes/connections.js';
+import { googleAuthRoutes } from './routes/googleAuth.js';
 
 const envPath = existsSync(resolve(process.cwd(), '.env'))
     ? resolve(process.cwd(), '.env')
@@ -29,6 +30,7 @@ await app.register(cors, { origin: true });
 app.get('/health', async () => ({ status: 'ok' }));
 
 await app.register(authRoutes, { prefix: '/api' });
+await app.register(googleAuthRoutes, { prefix: '/api' });
 await app.register(adminRoutes, { prefix: '/api' });
 await app.register(projectRoutes, { prefix: '/api' });
 await app.register(workflowRoutes, { prefix: '/api' });
