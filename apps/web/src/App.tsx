@@ -6,8 +6,9 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Admin from './pages/Admin';
 import Connections from './pages/Connections';
+import Templates from './pages/Templates';
+import ProjectDetail from './pages/ProjectDetail';
 import { useAuth } from './auth/AuthContext';
-import ProjectDetail from "./pages/ProjectDetail";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
     const { user, loading } = useAuth();
@@ -51,6 +52,9 @@ export default function App() {
                         <>
                             <Link to="/dashboard" style={{ color: '#94a3b8', textDecoration: 'none', fontSize: 14 }}>
                                 Dashboard
+                            </Link>
+                            <Link to="/templates" style={{ color: '#94a3b8', textDecoration: 'none', fontSize: 14 }}>
+                                Templates
                             </Link>
                             <Link to="/connections" style={{ color: '#94a3b8', textDecoration: 'none', fontSize: 14 }}>
                                 Connections
@@ -117,6 +121,7 @@ export default function App() {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
+                <Route path="/templates" element={<RequireAuth><Templates /></RequireAuth>} />
                 <Route path="/connections" element={<RequireAuth><Connections /></RequireAuth>} />
                 <Route path="/designer/:workflowId" element={<RequireAuth><Designer /></RequireAuth>} />
                 <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
