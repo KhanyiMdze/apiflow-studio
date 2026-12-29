@@ -98,6 +98,21 @@ export default function Dashboard() {
                 <button className="primary" onClick={createProject} style={{ whiteSpace: 'nowrap' }}>
                     + Create Project
                 </button>
+                <Link
+                    to="/templates"
+                    style={{
+                        padding: '8px 14px',
+                        border: '1px solid #26354a',
+                        borderRadius: 6,
+                        background: '#131c2b',
+                        color: '#e2e8f0',
+                        textDecoration: 'none',
+                        fontSize: 13,
+                        whiteSpace: 'nowrap',
+                    }}
+                >
+                    Templates
+                </Link>
             </div>
 
             {projects.length === 0 && (
@@ -105,13 +120,44 @@ export default function Dashboard() {
                     style={{
                         background: '#111927',
                         border: '1px dashed #1e2c40',
-                        borderRadius: 10,
+                        borderRadius: 12,
                         padding: 32,
                         textAlign: 'center',
                         color: '#64748b',
                     }}
                 >
-                    No projects yet. Create your first project above to get started.
+                    <div style={{ fontSize: 40, marginBottom: 12 }}>🚀</div>
+                    <h3 style={{ margin: '0 0 8px', color: '#e2e8f0' }}>Create your first API in 60 seconds</h3>
+                    <p
+                        style={{
+                            fontSize: 13,
+                            marginBottom: 20,
+                            maxWidth: 460,
+                            marginLeft: 'auto',
+                            marginRight: 'auto',
+                        }}
+                    >
+                        Pick a ready-made template (Weather API, Product Catalog, or Weather Decision) and it drops a
+                        working flow into a new project — publish it immediately.
+                    </p>
+                    <Link
+                        to="/templates"
+                        style={{
+                            display: 'inline-block',
+                            padding: '10px 22px',
+                            background: '#06b6d4',
+                            color: '#06121e',
+                            fontWeight: 600,
+                            borderRadius: 8,
+                            textDecoration: 'none',
+                            border: '1px solid #22d3ee',
+                        }}
+                    >
+                        Browse Templates →
+                    </Link>
+                    <div style={{ marginTop: 14, fontSize: 12, color: '#475569' }}>
+                        or create a blank project above
+                    </div>
                 </div>
             )}
 
