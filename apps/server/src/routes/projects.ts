@@ -9,24 +9,6 @@ const CreateProject = z.object({
   description: z.string().max(500).optional(),
 });
 
-// Public origin helper — respects X-Forwarded-* headers when behind nginx / OpenShift Route
-function getPublicOrigin(req: {
-  protocol?: string;
-  headers: Record<string, unknown>;
-}): string {
-  const protoHeader = req.headers['x-forwarded-proto'];
-  const hostHeader = req.headers['x-forwarded-host'];
-  const proto =
-    (typeof protoHeader === 'string' ? protoHeader.split(',')[0].trim() : undefined) ||
-    req.protocol ||
-    'http';
-  const host =
-    (typeof hostHeader === 'string' ? hostHeader.split(',')[0].trim() : undefined) ||
-    (typeof req.headers['host'] === 'string' ? req.headers['host'] : undefined) ||
-    'localhost:3001';
-  return `${proto}://${host}`;
-}
-
 export async function projectRoutes(app: FastifyInstance) {
   app.get('/projects', { preHandler: requireAuth }, async (req) => {
     const { rows } = await pool.query(
@@ -126,11 +108,10 @@ export async function projectRoutes(app: FastifyInstance) {
       [id]
     );
 
-    const origin = getPublicOrigin(req);
     const doc = buildProjectOpenApi({
       project: project.rows[0],
       deployments: deployments.rows,
-      serverUrl: origin,
+      serverUrl: '/', // kept for signature compat — ignored inside builder (uses '/')
     });
 
     const safeName = project.rows[0].name.replace(/[^a-zA-Z0-9-_]+/g, '-').toLowerCase();
@@ -158,11 +139,10 @@ export async function projectRoutes(app: FastifyInstance) {
       [id]
     );
 
-    const origin = getPublicOrigin(req);
     const doc = buildProjectOpenApi({
       project: project.rows[0],
       deployments: deployments.rows,
-      serverUrl: origin,
+      serverUrl: '/',
     });
 
     const safeName = project.rows[0].name.replace(/[^a-zA-Z0-9-_]+/g, '-').toLowerCase();
