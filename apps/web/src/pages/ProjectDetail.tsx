@@ -166,7 +166,7 @@ export default function ProjectDetail() {
                             color: '#64748b',
                         }}
                     >
-                        No workflows yet. Click “+ New Workflow” above to design your first API.
+                        No workflows yet. Click "+ New Workflow" above to design your first API.
                     </div>
                 ) : (
                     <div style={{ display: 'grid', gap: 10 }}>
@@ -245,6 +245,80 @@ export default function ProjectDetail() {
                 )}
             </div>
 
+            {/* API Documentation panel */}
+            <div
+                style={{
+                    background: '#111927',
+                    border: '1px solid #1e2c40',
+                    borderRadius: 10,
+                    padding: 16,
+                    marginBottom: 28,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                }}
+            >
+                <div>
+                    <div style={{ fontSize: 11, color: '#64748b', letterSpacing: 1.2, marginBottom: 4 }}>
+                        API DOCUMENTATION
+                    </div>
+                    <div style={{ fontSize: 13, color: '#e2e8f0' }}>
+                        OpenAPI 3.0 spec for all enabled endpoints in this project
+                    </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button
+                        className="primary"
+                        onClick={() => navigate(`/projects/${projectId}/docs`)}
+                    >
+                        Open API Docs ↗
+                    </button>
+                    <a
+                        href={`/api/projects/${projectId}/openapi.json`}
+                        download
+                        style={{
+                            padding: '8px 14px',
+                            borderRadius: 6,
+                            background: '#131c2b',
+                            border: '1px solid #26354a',
+                            color: '#e2e8f0',
+                            textDecoration: 'none',
+                            fontSize: 13,
+                        }}
+                    >
+                        Download JSON
+                    </a>
+                    <a
+                        href={`/api/projects/${projectId}/openapi.yaml`}
+                        download
+                        style={{
+                            padding: '8px 14px',
+                            borderRadius: 6,
+                            background: '#131c2b',
+                            border: '1px solid #26354a',
+                            color: '#e2e8f0',
+                            textDecoration: 'none',
+                            fontSize: 13,
+                        }}
+                    >
+                        Download YAML
+                    </a>
+                    <button
+                        onClick={() => {
+                            navigator.clipboard.writeText(
+                                `${window.location.origin}/api/projects/${projectId}/openapi.json`
+                            );
+                            alert('OpenAPI URL copied to clipboard');
+                        }}
+                        style={{ fontSize: 13 }}
+                    >
+                        Copy OpenAPI URL
+                    </button>
+                </div>
+            </div>
+
             {/* Live Endpoints */}
             <div>
                 <div
@@ -280,7 +354,7 @@ export default function ProjectDetail() {
                             fontSize: 13,
                         }}
                     >
-                        No published endpoints yet. Open a workflow and click “Publish” in the Designer.
+                        No published endpoints yet. Open a workflow and click "Publish" in the Designer.
                     </div>
                 ) : (
                     <div style={{ display: 'grid', gap: 8 }}>
@@ -288,7 +362,6 @@ export default function ProjectDetail() {
                             const urlPath = `/api/runtime/${d.method.toLowerCase()}${
                                 d.path.startsWith('/') ? '' : '/'
                             }${d.path}`;
-                            const fullUrl = `${window.location.origin}${urlPath}`;
                             return (
                                 <div
                                     key={d.id}
@@ -313,11 +386,16 @@ export default function ProjectDetail() {
                             borderRadius: 4,
                             fontSize: 11,
                             fontWeight: 600,
-                            background: d.method === 'GET' ? '#0e7490'
-                                : d.method === 'POST' ? '#166534'
-                                    : d.method === 'PUT' ? '#a16207'
-                                        : d.method === 'DELETE' ? '#7f1d1d'
-                                            : '#3b0764',
+                            background:
+                                d.method === 'GET'
+                                    ? '#0e7490'
+                                    : d.method === 'POST'
+                                        ? '#166534'
+                                        : d.method === 'PUT'
+                                            ? '#a16207'
+                                            : d.method === 'DELETE'
+                                                ? '#7f1d1d'
+                                                : '#3b0764',
                             color: '#fff',
                         }}
                     >

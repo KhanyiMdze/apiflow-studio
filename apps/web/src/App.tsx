@@ -8,6 +8,7 @@ import Admin from './pages/Admin';
 import Connections from './pages/Connections';
 import Templates from './pages/Templates';
 import ProjectDetail from './pages/ProjectDetail';
+import ProjectDocs from './pages/ProjectDocs';
 import { useAuth } from './auth/AuthContext';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -126,6 +127,7 @@ export default function App() {
                 <Route path="/designer/:workflowId" element={<RequireAuth><Designer /></RequireAuth>} />
                 <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
                 <Route path="/projects/:projectId" element={<RequireAuth><ProjectDetail /></RequireAuth>} />
+                <Route path="/projects/:projectId/docs" element={<RequireAuth><ProjectDocs /></RequireAuth>} />
             </Routes>
         </div>
     );
