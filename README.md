@@ -86,3 +86,40 @@ run them against external databases and APIs, and publish them as live REST endp
 ---
 
 ## 🏗️ Architecture
+
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, Vite 6, TypeScript, React Flow (XYFlow) |
+| Backend | Node.js 22, Fastify 5, TypeScript |
+| Runtime DB access | `pg` (external connections per user) |
+| Platform database | Neon PostgreSQL 16 (SSL) |
+| Auth | HS256 JWT (node:crypto), bcryptjs, Google OAuth 2.0 |
+| Validation | Zod |
+| Security | `@fastify/helmet`, `@fastify/rate-limit`, CORS env, 256 KB body limit |
+| API docs | `@fastify/swagger`, `@fastify/swagger-ui`, per-project OpenAPI 3.0 |
+| Tests | Vitest (18 tests) |
+| Containerisation | Docker (multi-stage), nginx-unprivileged for OpenShift |
+| CI/CD | Jenkins → Quay.io → OpenShift |
+| Cloud | Neon Postgres · Quay.io · OpenShift (Red Hat Developer Sandbox) |
+
+---
+
+## 🚀 Quick Start (local)
+
+### Prerequisites
+- Node.js 22+
+- npm 10+
+- Docker Desktop (for local Postgres)
+- A Neon account (or any Postgres — local Docker works too)
+
+### 1. Clone & install
+
+```bash
+git clone https://github.com/KhanyiMdze/apiflow-studio.git
+cd apiflow-studio
+npm install
